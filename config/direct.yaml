@@ -1,0 +1,62 @@
+data_dir: "data"
+dataset_name: "MedicalAbstracts"
+
+method: "direct"
+
+train_frac: 0.1
+eval_frac: 0
+test_frac: 0.9
+original_split: True
+
+seed: 42
+
+# api_key: sk-b4a19907efd24873aee0eb613920ea39
+# llm_model: deepseek-chat
+llm_model: "deepseek"
+embedding_model: "all-mpnet-base-v2"
+
+max_tokens: 8192
+temperature: 0.7
+
+samples_per_label: 10
+
+init_sample_size: 5
+refine_step: 1
+
+k_specific_factors: 3
+
+num_rag_samples: 5
+
+cn_weight: 0.7
+cs_weight: 0.3
+
+cn_k: 5
+
+
+eval_topk: 2
+score_method: "max_diff"
+# avg_diff
+
+factor_method: "direct_iter"
+
+batch_k: 10
+cn_embedding_method: "top3_avg"
+# "concat" or "avg "max" or "top3_avg"
+
+n_sample: 5
+
+factor_embedding_method: "desc_only"
+
+
+max_extraction_rounds: 3
+max_refine_rounds: 1
+# "nameNdesc"
+
+# Embedding training settings
+train_embedding: true  # 设置为true时启用embedding模型训练
+embedding_model_name: "all-mpnet-base-v2"  # sentence transformer模型名称
+embedding_epochs: 2  # embedding训练轮数
+embedding_batch_size: 16  # 训练批次大小
+embedding_lr: 1e-5  # 学习率
+
+
