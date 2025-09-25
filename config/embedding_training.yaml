@@ -10,8 +10,6 @@ original_split: True
 
 seed: 42
 
-# api_key: sk-b4a19907efd24873aee0eb613920ea39
-# llm_model: deepseek-chat
 llm_model: "deepseek"
 embedding_model: "all-mpnet-base-v2"
 
@@ -32,22 +30,24 @@ cn_k: 5
 
 eval_topk: 2
 score_method: "avg_diff"
-# avg_diff
 
 factor_method: "direct_iter"
 
 batch_k: 10
 cn_embedding_method: "max"
-# "concat" or "avg "max"
 
 n_sample: 5
 
 factor_embedding_method: "desc_only"
-# "nameNdesc"
 
-# Embedding training settings - ENABLED FOR TRAINING
-train_embedding: true  # 启用embedding模型训练
-embedding_model_name: "all-MiniLM-L6-v2"  # sentence transformer模型名称
-embedding_epochs: 4  # embedding训练轮数
-embedding_batch_size: 16  # 训练批次大小
-embedding_lr: 2e-5  # 学习率
+
+max_extraction_rounds: 3
+max_refine_rounds: 1
+
+
+train_embedding: Ture
+embedding_model_name: "all-mpnet-base-v2"
+embedding_epochs: 3
+embedding_batch_size: 24
+embedding_lr: 1e-5
+embedding_loss: "cosine"

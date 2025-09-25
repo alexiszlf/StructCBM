@@ -29,7 +29,6 @@ except ImportError:
 import re
 
 import warnings
-# 抑制 BERT encoder_attention_mask 弃用警告
 warnings.filterwarnings("ignore", message=".*encoder_attention_mask.*is deprecated.*", category=FutureWarning)
 
 # from checkpoint import *
@@ -82,23 +81,12 @@ class FactorMethod:
 
     
     def train(self, data, args, test_data=None):
-        """
-        简化的训练流程：构建因子 → 初评估 → Cn refine → 评估 → Cs refine → 最终评估
-        """
         os.makedirs(self.checkpoint_dir, exist_ok=True)
 
-        # === 第一阶段：数据分割 ===
         print("📊 === Data Splitting ===")
-        # train_size = int(len(data) * 0.6)
-        # val_size = int(len(data) * 0.4)
-        
-        self.train_df = data
-        # self.val_df = data.iloc[train_size:train_size + val_size]
 
-        # print(f"Data split: train={len(self.train_df)}, val={len(self.val_df)}")
-        
-        
-        # === 第二阶段：构建基础因子 ===
+        self.train_df = data
+
         print("🔧 === Building Basic Factors ===")
         if args.factor_method == 'direct':
             self.structured_factors = self.build_factors_directly(self.train_df, args)
@@ -107,9 +95,8 @@ class FactorMethod:
             
         
         
-        # #   === 第三阶段：初次评估 ===
         # print("\n🎯 === Initial Evaluation ===")
-        # self.evaluate(test_data, args, is_train=True)  # 用测试集评估
+        # self.evaluate(test_data, args, is_train=True)  
         # initial_acc = self.eval_results['accuracy']
         # print(f"✅ Initial Accuracy: {initial_acc:.4f}")
 
@@ -129,12 +116,11 @@ class FactorMethod:
                 model=self.embedding_model,
                 val_df=self.train_df,
                 topk=2,
-                max_extraction_rounds=args.max_extraction_rounds,  # 最多5轮因子抽取
-                max_refine_rounds=args.max_refine_rounds,      # 每轮最多2次 refinement
+                max_extraction_rounds=args.max_extraction_rounds,  
+                max_refine_rounds=args.max_refine_rounds,      
                 save_dir_prefix="cn_factors_refined"
             )
 
-        # # Cn 后评估
         # print("\n🎯 === Evaluation After Cn Refinement ===")
         # self.evaluate(test_data, args, is_train=True)
         # cn_refine_eval_results = copy.deepcopy(self.eval_results)
@@ -144,8 +130,6 @@ class FactorMethod:
 
 
         
-        
-        # # === 第四阶段：Cn Refinement ===
         # print("\n🔄 === Cn Factor Refinement ===")
         # cn_refined = load_object("structured_factors_cn_refined", self.checkpoint_dir)
         # if cn_refined and not getattr(args, 'force_refine', False):
@@ -155,8 +139,8 @@ class FactorMethod:
         #     print("🔄 Starting Cn refinement...")
         #     self.structured_factors = self.refine_until_converged(
         #     args=args,
-        #     train_df=self.train_df,      # 用训练集 refine      # 用验证集作为测试集
-        #     val_df=self.train_df,          # 用验证集选择最佳描述
+        #     train_df=self.train_df,      
+        #     val_df=self.train_df,          
         #     structured_factors=self.structured_factors,
         #     model=self.embedding_model,
         #     topk=1,
@@ -172,7 +156,6 @@ class FactorMethod:
         
 
 
-        # === 第五阶段：Cs Factor Refinement ===
         print("\n🔄 === Cs Factor Refinement ===")
 
         cs_refined = load_object("structured_factors_cs_refined", self.checkpoint_dir)
@@ -182,16 +165,14 @@ class FactorMethod:
         else:
             print("🔄 Starting Cs iterative refinement...")
                 
-            # 🚨 替换原来的 refine_until_converged_for_cs 调用
             self.structured_factors = self.iterative_cs_factor_extraction_and_refinement(
                 args=args,
                 train_df=self.train_df,
                 structured_factors=self.structured_factors,
                 model=self.embedding_model,
-                max_extraction_rounds=args.max_extraction_rounds ,  # 最多5轮因子抽取
-                max_refine_rounds=args.max_refine_rounds,      # 每轮最多3次 refinement
+                max_extraction_rounds=args.max_extraction_rounds ,  
+                max_refine_rounds=args.max_refine_rounds,      
                 save_dir_prefix="cs_factors_refined",
-                # max_cs_per_pair=20        # 每个标签对最多保留的 CS 因子数量
             )
             
             save_object(self.structured_factors, "structured_factors_cs_refined", self.checkpoint_dir)
@@ -211,8 +192,8 @@ class FactorMethod:
         #     print("🔄 Starting Cs refinement...")
         #     self.structured_factors = self.refine_until_converged_for_cs(
         #         args=args,
-        #         train_df=self.train_df,      # 用训练集 refine
-        #         val_df=self.train_df,          # 用验证集选择最佳描述
+        #         train_df=self.train_df,      
+        #         val_df=self.train_df,         
         #         structured_factors=self.structured_factors,
         #         model=self.embedding_model,
         #         topk=3,
@@ -222,7 +203,6 @@ class FactorMethod:
         #     save_object(self.structured_factors, "structured_factors_refined", self.checkpoint_dir)
         #     print("✅ Cs refinement completed!")
         
-        # === 第六阶段：最终评估 ===
         # print("\n🎯 === Final Evaluation ===")
         self.evaluate(test_data.iloc[:1], args, is_train=True)
         final_acc = self.eval_results['accuracy']
@@ -240,22 +220,11 @@ class FactorMethod:
         # print(f"Final:       {final_acc:.4f} ({final_improvement:+.4f})")
         # print(f"Total gain:  {total_improvement:+.4f}")
         
-        # 保存最终结果
         save_object(self.eval_results, "final_train_results", self.checkpoint_dir)
         
         return self.eval_results
     
     def train_embedding_model(self, args, test_data=None):
-        """
-        训练基于sentence transformer的embedding模型
-        使用训练样本和已提取的因子构建正负样本对：
-        - 正样本对：同标签的sample与factor
-        - 负样本对：不同标签的sample与factor
-        
-        Args:
-            args: 训练参数
-            test_data: 可选的测试数据，用于评估模型效果
-        """
         from sentence_transformers import SentenceTransformer, InputExample, losses
         from torch.utils.data import DataLoader
         import torch
@@ -267,12 +236,10 @@ class FactorMethod:
         
         print("\n🤖 === Training Embedding Model ===")
         
-        # # 确保有训练数据
         # if not hasattr(self, 'train_df') or self.train_df is None:
         #     print("❌ No training data found!")
         #     return None, None
         
-        # # 加载structured_factors数据
         # if hasattr(self, 'structured_factors') and self.structured_factors:
         #     structured_factors = self.structured_factors
         # else:
@@ -285,7 +252,6 @@ class FactorMethod:
         #         return None, None
         structured_factors = load_object("structured_factors_initial_iter", self.checkpoint_dir)
         
-        # 准备训练数据
         print("📋 Preparing training data...")
         
         loss_function_name = getattr(args, 'embedding_loss', 'cosine')
@@ -296,16 +262,13 @@ class FactorMethod:
         else:
             train_examples = []
         
-        # 收集每个标签的因子
         label_to_factors = defaultdict(list)
         all_factors = []
         
-        # 创建正负样本对
         print("✅ Creating positive and negative pairs...")
         positive_pairs = []
         negative_pairs = []
 
-        # 收集训练样本
         samples_by_label = defaultdict(list)
         for idx, row in self.train_df.iterrows():
             label = row['label_text']
@@ -315,17 +278,14 @@ class FactorMethod:
         all_labels = list(samples_by_label.keys())
 
         for label, factors_dict in structured_factors.items():
-            # 处理Cn因子
             if 'Cn' in factors_dict:
                 for factor in factors_dict['Cn']:
                     factor_text = factor['description']
                     all_factors.append(factor_text)
-                    # 正样本：同标签的sample和Cn factor
                     if label in samples_by_label:
                         for sample in samples_by_label[label]:
                             positive_pairs.append((sample, factor_text, 1.0))
                     
-                    # 负样本：不同标签的sample和Cn factor
                     other_labels = [l for l in all_labels if l != label]
                     for other_label in other_labels:
                         if other_label in samples_by_label:
@@ -334,25 +294,6 @@ class FactorMethod:
                             selected_samples = random.sample(samples_by_label[other_label], num_negative_samples)
                             for sample in selected_samples:
                                 negative_pairs.append((sample, factor_text, 0.0))
-
-            # 处理Cs因子
-            # if 'Cs' in factors_dict:
-            #     for factor in factors_dict['Cs']:
-            #         factor_text = factor['description']
-            #         all_factors.append(factor_text)
-            #         # 正样本: sample的标签在support_labels里
-            #         if 'support_labels' in factor:
-            #             for support_label in factor['support_labels']:
-            #                 if support_label in samples_by_label:
-            #                     for sample in samples_by_label[support_label]:
-            #                         positive_pairs.append((sample, factor_text, 1.0))
-                    
-            #         # 负样本: sample的标签在exclude_labels里
-            #         if 'exclude_labels' in factor:
-            #             for exclude_label in factor['exclude_labels']:
-            #                 if exclude_label in samples_by_label:
-            #                     for sample in samples_by_label[exclude_label]:
-            #                         negative_pairs.append((sample, factor_text, 1.0))
 
         print(f"📊 Data statistics:")
         print(f"   - Labels: {len(samples_by_label)}")
@@ -366,16 +307,6 @@ class FactorMethod:
         if min_pairs == 0:
             print("❌ No valid training pairs found!")
             return None, None
-        
-        # print(negative_pairs[:5])
-            
-        # # 如果负样本太多，随机采样
-        # if len(negative_pairs) > len(positive_pairs):
-        #     negative_pairs = random.sample(negative_pairs, len(positive_pairs))
-        # elif len(positive_pairs) > len(negative_pairs):
-        #     positive_pairs = random.sample(positive_pairs, len(negative_pairs))
-        
-        # 创建训练样本
 
 
         if loss_function_name == 'cosine': # Default to cosine_similarity
@@ -406,12 +337,10 @@ class FactorMethod:
             print(f"   - MNRL positive pairs: {len(mnrl_train_examples)}")
             print(f"   - Cosine negative pairs: {len(cosine_train_examples)}")
         
-        # 初始化预训练模型
         model_name = getattr(args, 'embedding_model', 'all-MiniLM-L6-v2')
         print(f"🤖 Loading pre-trained model: {model_name}")
         model = SentenceTransformer(model_name)
         
-        # 创建数据加载器
         batch_size = getattr(args, 'embedding_batch_size', 16)
         if loss_function_name == 'mixture':
             print("Using mixture of MNRL and CosineSimilarity losses.")
@@ -420,7 +349,6 @@ class FactorMethod:
         else:
             train_dataloader = DataLoader(train_examples, shuffle=True, batch_size=batch_size)
         
-        # 定义损失函数
         if loss_function_name == 'mixture':
             mnrl_loss = losses.MultipleNegativesRankingLoss(model)
             cosine_loss = losses.CosineSimilarityLoss(model)
@@ -429,7 +357,6 @@ class FactorMethod:
         else:
             train_loss = losses.CosineSimilarityLoss(model)
         
-        # 训练参数
         num_epochs = getattr(args, 'embedding_epochs', 4)
         if loss_function_name == 'mixture':
             warmup_steps = int(len(mnrl_dataloader) * num_epochs * 0.1)
@@ -443,7 +370,6 @@ class FactorMethod:
         print(f"   - Warmup steps: {warmup_steps}")
         print(f"   - Loss function: {loss_function_name}")
         
-        # 训练模型
         if loss_function_name == 'mixture':
             model.fit(
                 train_objectives=[(mnrl_dataloader, mnrl_loss), (cosine_dataloader, cosine_loss)],
@@ -461,39 +387,31 @@ class FactorMethod:
                 show_progress_bar=True
             )
         
-        # 保存模型
         model_save_path = os.path.join(self.checkpoint_dir, "sample_factor_embedding_model_final")
         model.save(model_save_path)
         print(f"💾 Model saved to: {model_save_path}")
         
-        # === 模型效果评估 ===
         print("\n📊 === Model Evaluation ===")
         
-        # 保存原始的embedding模型
         original_embedding_model = self.embedding_model
         
-        # 临时替换为训练好的embedding模型
         self.embedding_model = model
         
         try:
             if test_data is not None:
                 print("🧪 Evaluating embedding model on test data using original evaluate function...")
-                # 使用现有的evaluate函数评估embedding模型
                 embedding_eval_results = self.evaluate(test_data, args, is_train=False)
                 
-                # 提取评估结果
                 embedding_accuracy = self.eval_results.get('accuracy', 0.0)
                 
                 print(f"🎯 Embedding Model Test Accuracy: {embedding_accuracy:.4f}")
                 
-                # 与原始模型效果对比
                 if hasattr(self, 'eval_results') and 'original_accuracy' in self.eval_results:
                     original_accuracy = self.eval_results['original_accuracy']
                     improvement = embedding_accuracy - original_accuracy
                     print(f"🔄 Original factor method accuracy: {original_accuracy:.4f}")
                     print(f"📊 Embedding vs Original difference: {improvement:+.4f}")
                 
-                # 构建评估结果字典
                 evaluation_results = {
                     'embedding_accuracy': embedding_accuracy,
                     'model_path': model_save_path,
@@ -503,7 +421,6 @@ class FactorMethod:
                     'eval_results': self.eval_results
                 }
                 
-                # 如果有原始准确率，添加对比信息
                 if hasattr(self, 'eval_results') and 'original_accuracy' in self.eval_results:
                     evaluation_results['original_accuracy'] = self.eval_results['original_accuracy']
                     evaluation_results['improvement'] = improvement
@@ -519,7 +436,6 @@ class FactorMethod:
                 }
                 
         finally:
-            # 恢复原始的embedding模型
             self.embedding_model = original_embedding_model
         
         return model, evaluation_results
@@ -536,23 +452,6 @@ class FactorMethod:
         max_refine_rounds=2,
         save_dir_prefix="cn_factors_refined"
     ):
-        """
-        迭代地提取因子和refinement，直到收敛或达到最大轮数
-        
-        Args:
-            args: 参数配置
-            train_df: 训练数据
-            structured_factors: 现有的结构化因子
-            model: embedding 模型
-            val_df: 验证数据
-            topk: top-k 判断标准
-            max_extraction_rounds: 最大因子提取轮数
-            max_refine_rounds: 每轮的最大 refinement 轮数
-            save_dir_prefix: 新因子保存目录前缀
-        
-        Returns:
-            dict: 最终的结构化因子
-        """
         print("🔄 Starting iterative factor extraction and refinement...")
 
         # ================== Step 0: 检查是否有已保存的进度 ====================================
@@ -583,7 +482,6 @@ class FactorMethod:
             extraction_round += 1
             print(f"\n🔄 === Extraction Round {extraction_round} ===")
             
-            # Step 1: 进行 refinement
             print(f"🔧 Phase 1: Refining existing factors...")
             refined_factors = self.refine_until_converged(
                 args=args,
@@ -597,7 +495,6 @@ class FactorMethod:
             
             current_structured_factors = refined_factors
 
-            # ================== 新增：Phase 1.5: 清理没有正确样本支持的因子 ==================
             print(f"\n🧹 Phase 1.5: Cleaning factors with no correct samples...")
             def embed_text(text):
                 return model.encode(text, normalize_embeddings=True)
@@ -633,14 +530,12 @@ class FactorMethod:
                         })
                 
                 if not label_misclassified:
-                    continue  # 该标签没有误分类样本，不需要清理
+                    continue  
 
-                # Step 2: 分析每个因子的错误/正确样本
                 factor_analysis = self.analyze_factors_with_errors(
                     label, current_structured_factors, label_misclassified, train_df
                 )
                 
-                # Step 3: 找出正确样本为 0 的因子
                 factors_to_remove = []
                 for factor_info in factor_analysis:
                     if len(factor_info['correct_samples']) == 0:
@@ -648,13 +543,11 @@ class FactorMethod:
                         factors_to_remove.append(factor_info['factor_name'])
                         factors_removed += 1
                 
-                # Step 4: 从 structured_factors 中删除这些因子
                 if factors_to_remove:
                     cn_factors = current_structured_factors[label]["Cn"]
                     valid_factors = [f for f in cn_factors if f["name"] not in factors_to_remove]
                     current_structured_factors[label]["Cn"] = valid_factors
                     
-                    # 重建该标签的 embedding
                     try:
                         if valid_factors:
                             full_desc = " ".join(f["description"] for f in valid_factors)
@@ -668,10 +561,8 @@ class FactorMethod:
 
             print(f"🧹 Removed {factors_removed} factors with no correct samples")
                 
-            # ================== 新增：Phase 1.6: 清理仍然误分类的样本痕迹 ==================
             print(f"\n🗑️ Phase 1.6: Cleaning traces of persistently misclassified samples...")
 
-            # 先检查当前所有样本的分类状态
             persistent_misclassified = {}  # {label: [sample_indices]}
             for label in all_labels:
                 label_misclassified = []
@@ -680,7 +571,6 @@ class FactorMethod:
                     if row["label_text"] != label:
                         continue
 
-                    # 检查样本是否仍然被误分类
                     topk_labels, _, _ = self.get_topk_candidate_labels(
                         row["text"], 
                         current_structured_factors, 
@@ -697,7 +587,6 @@ class FactorMethod:
                         label_misclassified.append(i)
                 
                 persistent_misclassified[label] = label_misclassified
-                # 从因子的 scores 中删除仍然误分类的样本
             samples_cleaned = 0
             for label in all_labels:
                 if label not in current_structured_factors or "Cn" not in current_structured_factors[label]:
@@ -712,7 +601,6 @@ class FactorMethod:
                     factor_name = factor["name"]
                     original_scores = factor.get("scores", [])
                     
-                    # 过滤掉误分类样本的评分记录
                     filtered_scores = []
                     removed_count = 0
                     
@@ -724,7 +612,6 @@ class FactorMethod:
                         else:
                             filtered_scores.append((score, sample_id, reason))
                     
-                    # 更新因子的评分记录
                     if removed_count > 0:
                         factor["scores"] = filtered_scores
                         print(f"    📊 Factor '{factor_name}': removed {removed_count} misclassified samples, {len(filtered_scores)} scores remaining")
@@ -733,7 +620,6 @@ class FactorMethod:
 
             
             
-            #================== Step 2: 检查是否还有误分类样本 =================================  
             print(f"\n🔍 Phase 2: Checking for remaining misclassified samples...")
             misclassified_samples = self.collect_misclassified_samples(
                 train_df, current_structured_factors, model, args, topk
@@ -745,10 +631,8 @@ class FactorMethod:
                 
             print(f"📊 Found {len(misclassified_samples)} remaining misclassified samples")
             
-            # Step 3: 为误分类样本重新抽取因子
             print(f"\n🧪 Phase 3: Extracting new factors for misclassified samples...")
             
-            # 创建误分类样本的 DataFrame，保持原始索引
             train_df_misclassified = self.create_misclassified_dataframe(
                 misclassified_samples, train_df
             )
@@ -757,33 +641,29 @@ class FactorMethod:
                 print("⚠️ No valid misclassified samples for factor extraction")
                 break
             
-            # 设置新因子的保存路径
             new_save_dir = f"{save_dir_prefix}_round_{extraction_round}"
             
-            # 抽取新的 Cn 因子
-            # 这里也存在不一定有sample作为参考的情况
+
             new_cn_factors = self.extract_all_cn_concepts_iteratively(
                 train_df_misclassified,
                 list(train_df_misclassified["label_text"].unique()),
                 n=5,
-                max_concepts=2,  # 减少新因子数量，避免过度复杂化
+                max_concepts=2,  
                 max_rounds=3,
                 save_dir=new_save_dir,
-                existing_factors=current_structured_factors  # 🚨 传递已有因子
+                existing_factors=current_structured_factors  
             )
             
             if not new_cn_factors:
                 print("⚠️ No new factors extracted, stopping iteration")
                 break
                 
-            # Step 4: 合并新旧因子
             print(f"\n🔄 Phase 4: Merging new factors with existing ones...")
             current_structured_factors = self.merge_cn_factors(
                 existing_factors=current_structured_factors,
                 new_factors=new_cn_factors,
                 model=model
             )
-             # 🚨 Step 5: 保存当前轮进度
             self.save_iteration_progress(extraction_round, current_structured_factors, checkpoint_file)
        
             
@@ -802,7 +682,6 @@ class FactorMethod:
             save_object(current_structured_factors, "structured_factors_cn_refined", self.checkpoint_dir)
             print(f"💾 Final CN structured factors saved to: structured_factors_cn_refined")
             
-            # 清理临时进度文件
             if os.path.exists(checkpoint_file):
                 os.remove(checkpoint_file)
                 print(f"🗑️ Cleaned up temporary progress file")
@@ -814,7 +693,6 @@ class FactorMethod:
         return current_structured_factors
     
 
-    #  ================== Cs 因子的迭代抽取和 refinement ================================
     
 
     def iterative_cs_factor_extraction_and_refinement(
@@ -823,14 +701,12 @@ class FactorMethod:
         train_df,
         structured_factors,
         model,
-        max_extraction_rounds=5,  # 最大抽取轮数
-        max_refine_rounds=3,      # 每轮最大 refinement 次数  
+        max_extraction_rounds=5,  
+        max_refine_rounds=3,       
         save_dir_prefix="cs_factors_refined",
-        # max_cs_per_pair=20        # 每个标签对最多保留的 CS 因子数量
+        # max_cs_per_pair=20        
     ):
-        """
-        CS 因子的迭代抽取和 refinement
-        """
+
         print("🔄 Starting iterative CS factor extraction and refinement...")
         
         # Step 0: 检查断点续跑
@@ -861,14 +737,12 @@ class FactorMethod:
             extraction_round += 1
             print(f"\n🔄 === CS Extraction Round {extraction_round} ===")
             
-            # Phase 1: CS Refinement
             print(f"🔧 Phase 1: Refining existing CS factors...")
             refined_factors = self.refine_cs_until_converged(
                 args, train_df, current_structured_factors, model, max_refine_rounds
             )
             current_structured_factors = refined_factors
             
-            # Phase 2: 检查剩余误分类样本
             print(f"\n🔍 Phase 2: Checking for remaining misclassified samples...")
             remaining_errors = self.collect_all_cs_misclassified_samples(
                 train_df, current_structured_factors, model, args
@@ -881,7 +755,6 @@ class FactorMethod:
                 
             print(f"📊 Found {len(remaining_errors)} remaining misclassified samples")
             
-            # Phase 3: 抽取新 CS 因子
             print(f"\n🧪 Phase 3: Extracting new CS factors for misclassified samples...")
             new_save_dir = f"{save_dir_prefix}_round_{extraction_round}"
             
@@ -893,13 +766,11 @@ class FactorMethod:
                 print("⚠️ No new CS factors extracted, stopping iteration")
                 break
             
-            # 🚨 Phase 4: 直接添加，不进行合并和数量限制
             print(f"\n🔄 Phase 4: Adding new CS factors without merging...")
             current_structured_factors = self.add_new_cs_factors_directly(
                 current_structured_factors, new_cs_factors
             )
             
-            # Step 5: 保存当前轮进度
             self.save_cs_iteration_progress(extraction_round, current_structured_factors, checkpoint_file)
             
             print(f"✅ Successfully merged CS factors for extraction round {extraction_round}")
@@ -917,7 +788,6 @@ class FactorMethod:
             save_object(current_structured_factors, "structured_factors_cs_refined", self.checkpoint_dir)
             print(f"💾 Final CN structured factors saved to: structured_factors_cs_refined")
             
-            # 清理临时进度文件
             if os.path.exists(checkpoint_file):
                 os.remove(checkpoint_file)
                 print(f"🗑️ Cleaned up temporary progress file")
@@ -929,9 +799,6 @@ class FactorMethod:
         return current_structured_factors
     
     def add_new_cs_factors_directly(self, existing_factors, new_cs_factors):
-        """
-        直接添加新的 CS 因子，不进行合并或数量限制
-        """
         updated_factors = existing_factors.copy()
         
         for pair_key, new_factors in new_cs_factors.items():
@@ -956,9 +823,7 @@ class FactorMethod:
     
     
     def refine_cs_until_converged(self, args, train_df, structured_factors, model, max_rounds=3):
-        """
-        CS refinement 主循环：参考原有的 refine_until_converged_for_cs 逻辑
-        """
+
         def embed_text(text):
             return model.encode(text, normalize_embeddings=True)
 
@@ -1069,11 +934,7 @@ class FactorMethod:
     
     
     def select_best_cs_descriptions(self, updated_ij, updated_ji, label_i, label_j, train_df, model, args):
-        """
-        CS 特有的描述选择策略：
-        - CS(i,j): 选择与 label_j 样本相似度最低的描述
-        - CS(j,i): 选择与 label_i 样本相似度最低的描述
-        """
+
         # 获取标签样本
         samples_i = train_df[train_df["label_text"] == label_i]["text"].tolist()
         samples_j = train_df[train_df["label_text"] == label_j]["text"].tolist()
@@ -1142,9 +1003,7 @@ class FactorMethod:
         return best_candidate["description"]
     
     def collect_all_cs_misclassified_samples(self, train_df, structured_factors, model, args):
-        """
-        使用 CS 评分收集所有误分类样本
-        """
+
         misclassified_samples = []
         
         for i, row in train_df.iterrows():

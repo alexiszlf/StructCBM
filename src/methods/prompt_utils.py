@@ -77,9 +77,6 @@ DATASET_CONFIGS = {
         
 
 def get_prompt_llm_propose_concepts(dataset_name, samples, known_concepts, label):
-    """
-    LLM 提出当前标签的 1–2 个新概念，用于辅助判断是否属于该标签。
-    """
 
     sample_texts = "\n".join([f"[{i}] {row['text']}" for i, row in samples.iterrows()])
     known_list = "\n".join([f"- {c['name']}: {c['description']}" for c in known_concepts]) or "None"
@@ -185,10 +182,6 @@ You are a clinical reasoning assistant extracting concept factors for medical te
 
 
 def get_prompt_evaluate_concept(dataset_name, concept_name, concept_description, num_samples, joined_samples):
-    """
-    LLM 评估某个概念是否有助于判断是否属于该标签。
-    """
-
     prompt = f"""
         You are a {DATASET_CONFIGS[dataset_name]['domain']} reasoning expert. 
 
@@ -274,9 +267,6 @@ def get_prompt_propose_cs_concepts(dataset_name, label_i, label_j, existing, exa
 
 # TODO: Refine this prompt to generalize to other datasets.
 def get_prompt_extract_cn_factors(dataset_name, label, samples, sample_block):
-    """
-    LLM 提取某个概念在样本中的具体体现（factor）。
-    """
 
     prompt = f"""
     You are given {len(samples)} {DATASET_CONFIGS[dataset_name]['domain']} text samples. All of them belong to the same label: \"{label}\".
@@ -366,9 +356,6 @@ def get_prompt_refine_cn_concept(dataset_name, factor_name, original_description
 
 
 def get_prompt_refine_cs_concepts(dataset_name, label_i, label_j, cs_ij_name, cs_ij_desc, cs_ji_name, cs_ji_desc, error_text, support_sample_texts, exclude_sample_texts, ref_block_i, ref_block_j):
-    """
-    LLM 帮助细化一对对比概念（Cs），以更好地支持正确分类。
-    """
     prompt = f"""
     You are a {DATASET_CONFIGS[dataset_name]['domain']} reasoning assistant helping refine **contrastive concepts (Cs)** for classification.
 

@@ -10,8 +10,6 @@ original_split: True
 
 seed: 42
 
-# api_key: sk-b4a19907efd24873aee0eb613920ea39
-# llm_model: deepseek-chat
 llm_model: "deepseek"
 embedding_model: "all-mpnet-base-v2"
 
@@ -50,13 +48,13 @@ factor_embedding_method: "desc_only"
 
 max_extraction_rounds: 3
 max_refine_rounds: 1
-# "nameNdesc"
 
-# Embedding training settings
-train_embedding: true  # 设置为true时启用embedding模型训练
-embedding_model_name: "all-mpnet-base-v2"  # sentence transformer模型名称
-embedding_epochs: 2  # embedding训练轮数
-embedding_batch_size: 16  # 训练批次大小
-embedding_lr: 1e-5  # 学习率
+
+train_embedding: Ture
+embedding_model_name: "all-mpnet-base-v2"
+embedding_epochs: 3
+embedding_batch_size: 24
+embedding_lr: 1e-5
+embedding_loss: "cosine"
 
 
