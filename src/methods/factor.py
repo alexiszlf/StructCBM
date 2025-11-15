@@ -74,7 +74,8 @@ class FactorMethod:
         self.embedding_model = self.get_embedding_model(args.embedding_model)
         print("EMBEDDING MODEL LOADED")
 
-
+        self.api_call_count = 0
+        self.runtime_stats = {}
 
         self.output_dir = Path(args.project_root) / "results" / args.dataset_name / args.method
         self.checkpoint_dir = Path(args.project_root) / "checkpoints" / args.dataset_name / args.method
@@ -96,36 +97,83 @@ class FactorMethod:
 
         print("🔧 === Building Basic Factors ===")
         if args.factor_method == 'direct':
-            self.structured_factors = self.build_factors_directly(self.train_df, args)
+            # self.structured_factors = self.build_factors_directly(self.train_df, args)
+            self.structured_factors = self.record_stage(
+                "initial_generation",
+                self.build_factors_directly,
+                self.train_df, args
+            )
         elif args.factor_method == 'direct_iter':
-            self.structured_factors = self.build_factors_directly(self.train_df, args, is_iter=True)
+            # self.structured_factors = self.build_factors_directly(self.train_df, args, is_iter=True)
+            self.structured_factors = self.record_stage(
+                "initial_generation",
+                self.build_factors_directly,
+                self.train_df, args, True
+            )
             
         
         
-        # print("\n🎯 === Initial Evaluation ===")
-        # self.evaluate(test_data, args, is_train=True)  
-        # initial_acc = self.eval_results['accuracy']
-        # print(f"✅ Initial Accuracy: {initial_acc:.4f}")
+        print("\n🎯 === Initial Evaluation ===")
+        self.evaluate(test_data, args, is_train=True)  
+        initial_acc = self.eval_results['accuracy']
+        print(f"✅ Initial Accuracy: {initial_acc:.4f}")
 
-        # initial_eval_results = copy.deepcopy(self.eval_results)
-        # save_object(initial_eval_results, "eval_results_initial_iter", self.checkpoint_dir)
-        # print(f"✅ Initial Evaluation results saved to: eval_results_initial_iter")
+        initial_eval_results = copy.deepcopy(self.eval_results)
+        save_object(initial_eval_results, "eval_results_initial_iter", self.checkpoint_dir)
+        print(f"✅ Initial Evaluation results saved to: eval_results_initial_iter")
 
+        # === 保存当前的 runtime / api 统计（Initial snapshot） ===
+        try:
+            # 做一次深拷贝，防止后续阶段修改 self.runtime_stats
+            initial_runtime_stats = copy.deepcopy(getattr(self, "runtime_stats", {}))
+            # 如果 record_stage 没有为 cn/cs 填充条目，保证存在默认条目
+            for k in ("initial_generation", "cn_generation", "cn_refine", "cs_generation", "cs_refine"):
+                if k not in initial_runtime_stats:
+                    initial_runtime_stats.setdefault(k, {"duration_sec": 0.0, "api_calls": 0})
+
+            # 保存二进制 checkpoint（项目已有接口）
+            save_object(initial_runtime_stats, "runtime_api_stats_initial_iter", self.checkpoint_dir)
+            # 另外写入可读 JSON 方便查看
+            json_path = os.path.join(self.checkpoint_dir, "runtime_api_stats_initial_iter.json")
+            with open(json_path, "w", encoding="utf-8") as jf:
+                json.dump(initial_runtime_stats, jf, ensure_ascii=False, indent=2)
+            print(f"💾 Initial runtime & api stats saved to: {json_path}")
+        except Exception as e:
+            print(f"⚠️ Failed to save initial runtime stats: {e}")
+
+  
+
+        
         cn_refined = load_object("structured_factors_cn_refined", self.checkpoint_dir)
         if cn_refined and not getattr(args, 'force_refine', False):
             print("✅ Loading existing Cn refined factors...")
             self.structured_factors = cn_refined
+            # mark as zero-cost load
+            self.runtime_stats["cn_refine"] = {"duration_sec": 0.0, "api_calls": 0, "loaded_from_checkpoint": True}
         else:
-            self.structured_factors = self.iterative_factor_extraction_and_refinement(
-                args=args,
-                train_df=self.train_df,
-                structured_factors=self.structured_factors,
-                model=self.embedding_model,
-                val_df=self.train_df,
-                topk=2,
-                max_extraction_rounds=args.max_extraction_rounds,  
-                max_refine_rounds=args.max_refine_rounds,      
-                save_dir_prefix="cn_factors_refined"
+            # self.structured_factors = self.iterative_factor_extraction_and_refinement(
+            #     args=args,
+            #     train_df=self.train_df,
+            #     structured_factors=self.structured_factors,
+            #     model=self.embedding_model,
+            #     val_df=self.train_df,
+            #     topk=2,
+            #     max_extraction_rounds=args.max_extraction_rounds,  
+            #     max_refine_rounds=args.max_refine_rounds,      
+            #     save_dir_prefix="cn_factors_refined"
+            # )
+            self.structured_factors = self.record_stage(
+                "cn_refine",
+                self.iterative_factor_extraction_and_refinement,
+                args,
+                self.train_df,
+                self.structured_factors,
+                self.embedding_model,
+                self.train_df,
+                2,
+                args.max_extraction_rounds,
+                args.max_refine_rounds,
+                "cn_factors_refined"
             )
 
         # print("\n🎯 === Evaluation After Cn Refinement ===")
@@ -169,17 +217,29 @@ class FactorMethod:
         if cs_refined and not getattr(args, 'force_refine', False):
             print("✅ Loading existing Cs refined factors...")
             self.structured_factors = cs_refined
+            
         else:
             print("🔄 Starting Cs iterative refinement...")
                 
-            self.structured_factors = self.iterative_cs_factor_extraction_and_refinement(
+            # self.structured_factors = self.iterative_cs_factor_extraction_and_refinement(
+            #     args=args,
+            #     train_df=self.train_df,
+            #     structured_factors=self.structured_factors,
+            #     model=self.embedding_model,
+            #     max_extraction_rounds=args.max_extraction_rounds ,  
+            #     max_refine_rounds=args.max_refine_rounds,      
+            #     save_dir_prefix="cs_factors_refined",
+            # )
+            self.structured_factors = self.record_stage(
+                "cs_refine",
+                self.iterative_cs_factor_extraction_and_refinement,
                 args=args,
                 train_df=self.train_df,
                 structured_factors=self.structured_factors,
                 model=self.embedding_model,
-                max_extraction_rounds=args.max_extraction_rounds ,  
-                max_refine_rounds=args.max_refine_rounds,      
-                save_dir_prefix="cs_factors_refined",
+                max_extraction_rounds=args.max_extraction_rounds,
+                max_refine_rounds=args.max_refine_rounds,
+                save_dir_prefix="cs_factors_refined"
             )
             
             save_object(self.structured_factors, "structured_factors_cs_refined", self.checkpoint_dir)
@@ -211,8 +271,13 @@ class FactorMethod:
         #     print("✅ Cs refinement completed!")
         
         # print("\n🎯 === Final Evaluation ===")
-        self.evaluate(test_data.iloc[:1], args, is_train=True)
-        final_acc = self.eval_results['accuracy']
+        # self.evaluate(test_data, args, is_train=True)
+        # final_acc = self.eval_results['accuracy']
+        # print(f"✅ Final Accuracy: {final_acc:.4f}")
+
+        # 🎯 记录 Final Evaluation 的耗时与 API 调用
+        self.record_stage("final_evaluation", self.evaluate, test_data, args, True)
+        final_acc = self.eval_results.get('accuracy', 0.0)
         print(f"✅ Final Accuracy: {final_acc:.4f}")
 
 
@@ -228,6 +293,17 @@ class FactorMethod:
         # print(f"Total gain:  {total_improvement:+.4f}")
         
         save_object(self.eval_results, "final_train_results", self.checkpoint_dir)
+
+        # 保存最终的 runtime / api 统计（覆盖或新增）
+        try:
+            save_object(self.runtime_stats, "runtime_api_stats", self.checkpoint_dir)
+            json_path = os.path.join(self.checkpoint_dir, "runtime_api_stats.json")
+            with open(json_path, "w", encoding="utf-8") as jf:
+                json.dump(self.runtime_stats, jf, ensure_ascii=False, indent=2)
+            print(f"💾 Saved runtime & api stats to: {json_path}")
+        except Exception as e:
+            print(f"⚠️ Failed to save runtime stats: {e}")
+
         
         return self.eval_results
     
@@ -446,6 +522,22 @@ class FactorMethod:
             self.embedding_model = original_embedding_model
         
         return model, evaluation_results
+    
+
+    def record_stage(self, stage_name, func, *fargs, **fkwargs):
+        """
+        记录一个阶段的耗时与 LLM 调用次数（作为实例方法，方便访问 self.api_call_count）。
+        用法： self.record_stage("stage_name", some_callable, arg1, arg2, kw=val)
+        """
+        before_api = getattr(self, "api_call_count", 0)
+        t0 = time.time()
+        result = func(*fargs, **fkwargs)
+        dur = time.time() - t0
+        after_api = getattr(self, "api_call_count", 0)
+        api_used = after_api - before_api
+        self.runtime_stats[stage_name] = {"duration_sec": dur, "api_calls": api_used}
+        print(f"💡 Stage '{stage_name}': duration={dur:.2f}s, api_calls={api_used}")
+        return result
 
     def iterative_factor_extraction_and_refinement(
         self,
@@ -1508,7 +1600,11 @@ class FactorMethod:
 
         if not structured_factors:
             print("Building structured factors directly...")
-            structured_factors = self.build_structured_factors(args, data, self.labels, k=args.batch_k, n = args.n_sample, is_iter=is_iter)
+            # structured_factors = self.build_structured_factors(args, data, self.labels, k=args.batch_k, n = args.n_sample, is_iter=is_iter)
+            # 请求在内部把 CN / CS 生成分别计时
+            #每次输给llm的数量是 batch_k,
+            structured_factors = self.build_structured_factors(args, data, self.labels, k=args.batch_k, n = args.n_sample, is_iter=is_iter, record_stages=True)
+            
             save_object(structured_factors, "structured_factors_initial_iter", self.checkpoint_dir)
 
             print(f"✅ Structured factors built: {len(structured_factors)} labels")
@@ -1526,6 +1622,7 @@ class FactorMethod:
         
         while retry_count < max_retries:
             try:
+                self.api_call_count += 1
                 if "qwen" in self.model or "deepseek" in self.model:    
                     response = self.client.chat.completions.create(
                         model=self.model,
@@ -1541,6 +1638,7 @@ class FactorMethod:
                     response = self.client.models.generate_content(
                         model=self.model, contents=prompt
                     )
+                    return response.text
             except Exception as e:  # 捕获更广泛的异常，不只是 RequestException
                 retry_count += 1
                 print(f"[WARN] API error (attempt {retry_count}/{max_retries}): {e}")
@@ -1596,22 +1694,38 @@ class FactorMethod:
 
         return factor_pool
     
-    def build_structured_factors(self, args, train_df, label_names, k=10, n = 5, is_iter=False):
+    # def build_structured_factors(self, args, train_df, label_names, k=10, n = 5, is_iter=False):
+    def build_structured_factors(self, args, train_df, label_names, k=10, n = 5, is_iter=False, record_stages=False):
             """
             综合调用 Cn 和 Cs 抽取函数，生成结构化因子集合。
             输出: structured[label] = {"Cn": [...], "Cs": [...]} 格式
             """
+            # if is_iter:
+            #     cn = self.extract_all_cn_concepts_iteratively(train_df, label_names, n = args.n_sample, max_concepts=5, max_rounds=10)
+            #     raw_cs = self.extract_all_cs_concepts_pairwise_iteratively(train_df, label_names, n= args.n_sample, max_concepts=5, max_rounds=10, save_dir="cs_factors")
+            #     # 把 pairwise Cs 转成 per-label Cs
             if is_iter:
-                cn = self.extract_all_cn_concepts_iteratively(train_df, label_names, n = args.n_sample, max_concepts=5, max_rounds=10)
-                raw_cs = self.extract_all_cs_concepts_pairwise_iteratively(train_df, label_names, n= args.n_sample, max_concepts=5, max_rounds=10, save_dir="cs_factors")
-                # 把 pairwise Cs 转成 per-label Cs
+                if record_stages:
+                    cn = self.record_stage("cn_generation", self.extract_all_cn_concepts_iteratively, train_df, label_names, n = args.n_sample, max_concepts=5, max_rounds=10, save_dir="cn_factors")
+                    raw_cs = self.record_stage("cs_generation", self.extract_all_cs_concepts_pairwise_iteratively, train_df, label_names, n= args.n_sample, max_concepts=5, max_rounds=5, save_dir="cs_factors")
+                else:
+                    cn = self.extract_all_cn_concepts_iteratively(train_df, label_names, n = args.n_sample, max_concepts=5, max_rounds=5)
+                    raw_cs = self.extract_all_cs_concepts_pairwise_iteratively(train_df, label_names, n= args.n_sample, max_concepts=5, max_rounds=10, save_dir="cs_factors")
+                                
                 cs = defaultdict(list)
                 for pair_key, concept_list in raw_cs.items():
                     label_i, _ = pair_key.split("__")
                     cs[label_i].extend(concept_list)
             else:
-                cn = self.extract_cn_factors_from_samples(train_df, label_names, k)
-                cs = self.extract_cs_factors_pairwise(train_df, label_names, k)
+                # cn = self.extract_cn_factors_from_samples(train_df, label_names, k)
+                # cs = self.extract_cs_factors_pairwise(train_df, label_names, k)
+                if record_stages:
+                    cn = self.record_stage("cn_generation", self.extract_cn_factors_from_samples, train_df, label_names, k)
+                    cs = self.record_stage("cs_generation", self.extract_cs_factors_pairwise, train_df, label_names, k)
+                else:
+                    cn = self.extract_cn_factors_from_samples(train_df, label_names, k)
+                    cs = self.extract_cs_factors_pairwise(train_df, label_names, k)
+ 
 
             structured = {}
             for label in label_names:
@@ -1627,9 +1741,9 @@ class FactorMethod:
         self,
         train_df,
         label_list,
-        n=5,
-        max_concepts=5,
-        max_rounds=10,
+        n=5, # 提取Cn的时候的reference sample数量
+        max_concepts=5, #
+        max_rounds=10, 
         save_dir="cn_factors",
         existing_factors=None
 
@@ -1644,7 +1758,12 @@ class FactorMethod:
         all_structured_factors = {}
 
         for label in label_list:
-            save_path = os.path.join(self.checkpoint_dir / save_dir, f"{label}.json")
+            # save_path = os.path.join(self.checkpoint_dir / save_dir, f"{label}.json")
+            # sanitize label to be a safe filename (replace slashes etc.)
+            safe_label = re.sub(r'[\\/]', '__', label)
+            dir_path = os.path.join(self.checkpoint_dir, save_dir)
+            os.makedirs(dir_path, exist_ok=True)
+            save_path = os.path.join(dir_path, f"{safe_label}.json")
 
             if os.path.exists(save_path):
                 print(f"⏩ Attempting to load existing label: {label}")
@@ -1755,6 +1874,12 @@ class FactorMethod:
 
             try:
                 # 先保存到临时文件
+                # temp_path = save_path + ".tmp"
+                # with open(temp_path, "w", encoding='utf-8') as f:
+                #     json.dump(accepted_concepts, f, ensure_ascii=False, indent=2)
+
+                # 先保存到临时文件，确保目录存在（防护）
+                os.makedirs(os.path.dirname(save_path), exist_ok=True)
                 temp_path = save_path + ".tmp"
                 with open(temp_path, "w", encoding='utf-8') as f:
                     json.dump(accepted_concepts, f, ensure_ascii=False, indent=2)
@@ -1885,8 +2010,15 @@ class FactorMethod:
                 if label_i == label_j:
                     continue
 
+                # save_key = f"{label_i}__{label_j}"
+                # save_path = os.path.join(self.checkpoint_dir / save_dir, f"{save_key}.json")
+
                 save_key = f"{label_i}__{label_j}"
-                save_path = os.path.join(self.checkpoint_dir / save_dir, f"{save_key}.json")
+                # sanitize save_key to avoid creating nested dirs when labels contain '/'
+                safe_key = re.sub(r'[\\/]', '__', save_key)
+                dir_path = os.path.join(self.checkpoint_dir, save_dir)
+                os.makedirs(dir_path, exist_ok=True)
+                save_path = os.path.join(dir_path, f"{safe_key}.json")
 
                 print(f"\n🧪 Processing pair: {save_key}")
                 print(f"  - is_error mode: {is_error}")
@@ -2067,13 +2199,30 @@ class FactorMethod:
                             break
 
                 # ✅ 保存本次 label_i__label_j 的结果
+                # try:
+                #     with open(save_path, "w") as f:
+                #         json.dump(accepted_concepts, f, indent=2)
+                #     structured_factors[save_key] = accepted_concepts
+                #     print(f"✅ Saved {len(accepted_concepts)} concepts to: {save_path}")
+                # except Exception as e:
+                #     print(f"❌ Error saving to {save_path}: {e}")
+                #     structured_factors[save_key] = accepted_concepts
+
                 try:
-                    with open(save_path, "w") as f:
-                        json.dump(accepted_concepts, f, indent=2)
+                    os.makedirs(os.path.dirname(save_path), exist_ok=True)
+                    temp_path = save_path + ".tmp"
+                    with open(temp_path, "w", encoding='utf-8') as f:
+                        json.dump(accepted_concepts, f, ensure_ascii=False, indent=2)
+                    # verify and atomically replace
+                    with open(temp_path, "r", encoding='utf-8') as f:
+                        json.load(f)
+                    os.replace(temp_path, save_path)
                     structured_factors[save_key] = accepted_concepts
                     print(f"✅ Saved {len(accepted_concepts)} concepts to: {save_path}")
                 except Exception as e:
                     print(f"❌ Error saving to {save_path}: {e}")
+                    if os.path.exists(temp_path):
+                        os.remove(temp_path)
                     structured_factors[save_key] = accepted_concepts
 
         return structured_factors
@@ -2496,7 +2645,7 @@ class FactorMethod:
                             
                         except Exception as e:
                             print(f"      ⚠️ Error selecting description for {refined_factor['name']}: {e}")
-                            refined_factor["description"] = refined_factor["candidate_descriptions"][0] if refined_factor["candidate_descriptions"] else refined_factor.get("description", "")
+                            refined_factor["description"] = refined_factor["candidate_descriptions"][0] if refined_factor["candidate_descriptions"] else ""
                             if "candidate_descriptions" in refined_factor:
                                 del refined_factor["candidate_descriptions"]
                 # Step 5: 更新该标签的因子到 structured_factors
@@ -2597,7 +2746,7 @@ class FactorMethod:
         #     break
 
         else:
-            print(f"  ⚠️ Max refine rounds reached for {label}")
+            print(f"  ⚠️ Max rounds reached for {label}")
          # 🚨 新增：最终总结
         if hasattr(self, '_previous_label_errors'):
             delattr(self, '_previous_label_errors')  # 清理临时变量
@@ -2658,7 +2807,7 @@ class FactorMethod:
             correct_samples: 正确样本文本列表
             similarity_threshold: 相似度阈值
             model: embedding 模型
-            factor_embedding_method: 因子 embedding 方法
+            factor_embedding_method: 因子 embedding 方法 ("desc_only", "nameNdesc")
         
         Returns:
             str: 选中的最佳描述
@@ -2976,15 +3125,16 @@ class FactorMethod:
                         predicted_label = topk_labels[0][0] if topk_labels else None
 
                         if predicted_label == label_j:
+                            # 🚨 使用你的 find_best_cs_factors 逻辑
                             result = self.find_best_cs_factors(
-                            text=row["text"],
-                            label_i=label_i, 
-                            label_j=predicted_label,
-                            structured_factors=self.structured_factors,
-                            model=self.embedding_model
-                        )
-                            cs_ij_factor = result["cs_ij"]["factor"]
-                            cs_ji_factor = result["cs_ji"]["factor"]
+                                text=row["text"],
+                                label_i=label_i, 
+                                label_j=predicted_label,
+                                structured_factors=structured_factors,
+                                model=model
+                            )
+                            cs_ij_factor = result["cs_ij"]["factor"] if result["cs_ij"] else {}
+                            cs_ji_factor = result["cs_ji"]["factor"] if result["cs_ji"] else {}
 
                             error_pairs.append({
                                 "text": row["text"],
@@ -3914,13 +4064,66 @@ class FactorMethod:
         if not factor_list:
             return 0.0, None
 
-        # 🚨 使用新的 embedding 方法
-        if factor_list and "embedding" in factor_list[0]:
-            embeddings = np.concatenate([f["embedding"] for f in factor_list], axis=0)
-        else:
-            texts = [self.get_factor_embedding_text(f, factor_embedding_method) for f in factor_list]
-            embeddings = model.encode(texts, convert_to_numpy=True)
-        sims = cosine_similarity(text_embedding, embeddings)[0]
+        #  # 🚨 使用新的 embedding 方法
+        # if factor_list and "embedding" in factor_list[0]:
+        #     embeddings = np.concatenate([f["embedding"] for f in factor_list], axis=0)
+        # else:
+        #     texts = [self.get_factor_embedding_text(f, factor_embedding_method) for f in factor_list]
+        #     embeddings = model.encode(texts, convert_to_numpy=True)
+        # sims = cosine_similarity(text_embedding, embeddings)[0]
+         # 规范化 text_embedding -> 2D (1, dim)
+        te = np.asarray(text_embedding)
+        if te.ndim == 1:
+            te = te.reshape(1, -1)
+        elif te.ndim == 2 and te.shape[0] != 1:
+            te = te[0:1, :]
+
+        # 准备 embedding 占位，记录需要 batch encode 的文本与索引
+        emb_rows = [None] * len(factor_list)
+        to_encode_texts = []
+        to_encode_idxs = []
+
+        for idx, f in enumerate(factor_list):
+            emb_val = f.get("embedding") if isinstance(f, dict) else None
+            if emb_val is not None:
+                e = np.asarray(emb_val)
+                if e.ndim == 1:
+                    e = e.reshape(1, -1)
+                elif e.ndim == 2 and e.shape[0] > 1:
+                    e = e[0:1, :]
+                emb_rows[idx] = e
+            else:
+                to_encode_texts.append(self.get_factor_embedding_text(f, factor_embedding_method))
+                to_encode_idxs.append(idx)
+
+        # 批量 encode 缺失 embedding 的文本
+        if to_encode_texts:
+            encoded = model.encode(to_encode_texts, convert_to_numpy=True)
+            encoded = np.asarray(encoded)
+            if encoded.ndim == 1:
+                encoded = encoded.reshape(1, -1)
+            for k, idx in enumerate(to_encode_idxs):
+                e = encoded[k]
+                if e.ndim == 1:
+                    e = e.reshape(1, -1)
+                emb_rows[idx] = e
+        # 尝试垂直堆叠为 (N, dim)，失败时退化为逐项相似度计算
+        try:
+            embeddings = np.vstack(emb_rows)  # shape (N, dim)
+            sims = cosine_similarity(te, embeddings)[0]
+        except Exception as e:
+            # 退化：逐项计算相似度，避免因为单个异常向量中断整个流程
+            sims_list = []
+            for r in emb_rows:
+                try:
+                    arr = np.asarray(r)
+                    if arr.ndim == 1:
+                        arr = arr.reshape(1, -1)
+                    sims_list.append(float(cosine_similarity(te, arr)[0][0]))
+                except Exception:
+                    sims_list.append(0.0)
+            sims = np.asarray(sims_list)
+
 
         if strategy == "max":
             best_idx = np.argmax(sims)

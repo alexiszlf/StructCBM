@@ -17,3 +17,5 @@ baselines*
 TBM_workflow.py
 
 *.ipynb
+
+*__pycache__/*
