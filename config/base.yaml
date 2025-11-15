@@ -1,7 +1,9 @@
 data_dir: "data"
-dataset_name: "SST2"
+# dataset_name: "SST2"
+dataset_name: "AGNews"
 
-method: "direct"
+# method: "direct"
+method: "factor"
 train_frac: 0.75
 eval_frac: 0
 test_frac: 0.25
@@ -15,9 +17,10 @@ embedding_model: "all-mpnet-base-v2"
 max_tokens: 8192
 temperature: 0.7
 
-samples_per_label: 10
+# samples_per_label: 10
+samples_per_label: 5
 
-init_sample_size: 5
+init_sample_size: 50
 refine_step: 1
 
 k_specific_factors: 3
@@ -35,7 +38,8 @@ score_method: "top3_avg_diff"
 
 factor_method: "direct_iter"
 
-batch_k: 10
+# batch_k: 10
+batch_k: 5
 cn_embedding_method: "top3_avg"
 
 n_sample: 5
@@ -44,7 +48,7 @@ factor_embedding_method: "desc_only"
 
 
 max_extraction_rounds: 3
-max_refine_rounds: 1
+max_refine_rounds: 2
 
 
 train_embedding: Ture

@@ -1694,10 +1694,10 @@ class FactorMethod:
             if is_iter:
                 if record_stages:
                     cn = self.record_stage("cn_generation", self.extract_all_cn_concepts_iteratively, train_df, label_names, n = args.n_sample, max_concepts=5, max_rounds=10, save_dir="cn_factors")
-                    raw_cs = self.record_stage("cs_generation", self.extract_all_cs_concepts_pairwise_iteratively, train_df, label_names, n= args.n_sample, max_concepts=5, max_rounds=5, save_dir="cs_factors")
+                    raw_cs = self.record_stage("cs_generation", self.extract_all_cs_concepts_pairwise_iteratively, train_df, label_names, n= args.n_sample, max_concepts=3, max_rounds=10, save_dir="cs_factors")
                 else:
                     cn = self.extract_all_cn_concepts_iteratively(train_df, label_names, n = args.n_sample, max_concepts=5, max_rounds=5)
-                    raw_cs = self.extract_all_cs_concepts_pairwise_iteratively(train_df, label_names, n= args.n_sample, max_concepts=5, max_rounds=10, save_dir="cs_factors")
+                    raw_cs = self.extract_all_cs_concepts_pairwise_iteratively(train_df, label_names, n= args.n_sample, max_concepts=3, max_rounds=10, save_dir="cs_factors")
                                 
                 cs = defaultdict(list)
                 for pair_key, concept_list in raw_cs.items():
