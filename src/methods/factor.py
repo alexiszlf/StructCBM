@@ -33,11 +33,15 @@ warnings.filterwarnings("ignore", message=".*encoder_attention_mask.*is deprecat
 
 # from checkpoint import *
 
+from google import genai
 import hdbscan
 from collections import defaultdict
 
 model_real_name = {
     "deepseek": "deepseek-chat",
+    "qwen": "qwen-plus",
+    "gemini": "gemini-2.5-flash"
+    
 }
 
 class FactorMethod:
@@ -59,7 +63,10 @@ class FactorMethod:
 
         self.base_url = get_llm_base_url(args)
 
-        self.client = OpenAI(api_key=self.api_key, base_url=self.base_url)
+        if "qwen" in self.model or "deepseek" in self.model:
+            self.client = OpenAI(api_key=self.api_key, base_url=self.base_url)
+        elif "gemini" in self.model:
+            self.client = genai.Client(api_key=self.api_key)
         print("Factor model initialized.")
 
         self.temperature = args.temperature if hasattr(args, 'temperature') else 0.7
@@ -1518,17 +1525,22 @@ class FactorMethod:
         retry_count = 0
         
         while retry_count < max_retries:
-            try:    
-                response = self.client.chat.completions.create(
-                    model=self.model,
-                    messages=[
-                        {"role": "user", "content": prompt},
-                    ],
-                    temperature=self.temperature,
-                    max_tokens=self.max_tokens,  # 添加 max_tokens 参数
-                    stream=False
-                )
-                return response.choices[0].message.content.strip()
+            try:
+                if "qwen" in self.model or "deepseek" in self.model:    
+                    response = self.client.chat.completions.create(
+                        model=self.model,
+                        messages=[
+                            {"role": "user", "content": prompt},
+                        ],
+                        temperature=self.temperature,
+                        max_tokens=self.max_tokens,  # 添加 max_tokens 参数
+                        stream=False
+                    )
+                    return response.choices[0].message.content.strip()
+                elif "gemini" in self.model:
+                    response = self.client.models.generate_content(
+                        model=self.model, contents=prompt
+                    )
             except Exception as e:  # 捕获更广泛的异常，不只是 RequestException
                 retry_count += 1
                 print(f"[WARN] API error (attempt {retry_count}/{max_retries}): {e}")
@@ -4082,7 +4094,10 @@ class FactorMethod:
         获取 SentenceTransformer 模型实例
         """
         try:
-            return SentenceTransformer(model_name, local_files_only=True, device="cuda" if torch.cuda.is_available() else "cpu")
+            if "Qwen" in model_name:
+                return SentenceTransformer(model_name, local_files_only=False, device="cuda" if torch.cuda.is_available() else "cpu")
+            else:
+                return SentenceTransformer(model_name, local_files_only=False, device="cuda" if torch.cuda.is_available() else "cpu")
         except Exception as e:
             print(f"Error loading model {model_name}: {e}")
             raise e

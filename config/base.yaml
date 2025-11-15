@@ -1,7 +1,9 @@
 data_dir: "data"
-dataset_name: "SST2"
+dataset_name: "MedicalAbstracts"
 
-method: "direct"
+device: "4,5"
+
+method: "factor"
 train_frac: 0.75
 eval_frac: 0
 test_frac: 0.25
@@ -10,7 +12,8 @@ original_split: True
 seed: 42
 
 llm_model: "deepseek"
-embedding_model: "all-mpnet-base-v2"
+embedding_model: "all-MiniLM-L6-v2"
+# embedding_model: "Qwen/Qwen3-Embedding-0.6B"
 
 max_tokens: 8192
 temperature: 0.7
@@ -48,8 +51,9 @@ max_refine_rounds: 1
 
 
 train_embedding: Ture
-embedding_model_name: "all-mpnet-base-v2"
+# embedding_model_name: "Qwen/Qwen3-Embedding-0.6B"
+embedding_model_name: "all-MiniLM-L6-v2"
 embedding_epochs: 3
-embedding_batch_size: 24
+embedding_batch_size: 6
 embedding_lr: 1e-5
 embedding_loss: "cosine"

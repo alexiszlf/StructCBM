@@ -6,7 +6,6 @@ from pathlib import Path
 import os
 import sys
 
-
 def load_and_prepare_datasets(args):
     # Load the dataset
     dataset = load_single_dataset(args.dataset_name, args.data_dir, train_frac=args.train_frac, eval_frac=args.eval_frac, test_frac=args.test_frac, random_state=args.seed)
@@ -41,6 +40,8 @@ def main():
     args = load_config(config_path)
     args.data_dir = Path(project_root / args.data_dir)  # Ensure data_dir is a Path object
     args.project_root = project_root
+
+    os.environ["CUDA_VISIBLE_DEVICES"] = args.device
 
     if not args.data_dir.exists():
         args.data_dir.mkdir(parents=True, exist_ok=True)
