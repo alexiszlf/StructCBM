@@ -1,8 +1,8 @@
 from .icl import ICLMethod
-from .sft import SFTMethod
+# from .sft import SFTMethod
 from .direct import DirectMethod
 from .factor import FactorMethod
-from .rl import RLMethod
+# from .rl import RLMethod
 
 def get_method(method_name, **kwargs):
     """
