@@ -1707,10 +1707,10 @@ class FactorMethod:
             if is_iter:
                 if record_stages:
                     cn = self.record_stage("cn_generation", self.extract_all_cn_concepts_iteratively, train_df, label_names, n = args.n_sample, max_concepts=5, max_rounds=10, save_dir="cn_factors")
-                    raw_cs = self.record_stage("cs_generation", self.extract_all_cs_concepts_pairwise_iteratively, train_df, label_names, n= args.n_sample, max_concepts=3, max_rounds=10, save_dir="cs_factors")
+                    raw_cs = self.record_stage("cs_generation", self.extract_all_cs_concepts_pairwise_iteratively, train_df, label_names, n= args.n_sample, max_concepts=5, max_rounds=10, save_dir="cs_factors")
                 else:
                     cn = self.extract_all_cn_concepts_iteratively(train_df, label_names, n = args.n_sample, max_concepts=5, max_rounds=5)
-                    raw_cs = self.extract_all_cs_concepts_pairwise_iteratively(train_df, label_names, n= args.n_sample, max_concepts=3, max_rounds=10, save_dir="cs_factors")
+                    raw_cs = self.extract_all_cs_concepts_pairwise_iteratively(train_df, label_names, n= args.n_sample, max_concepts=5, max_rounds=10, save_dir="cs_factors")
                                 
                 cs = defaultdict(list)
                 for pair_key, concept_list in raw_cs.items():
@@ -2192,10 +2192,18 @@ class FactorMethod:
                         accepted_concepts.append(concept_structured)
 
                         # 移除被解释的 label_j 样本
+                        # matched_j_ids = [sid for score, sid, _ in results_j if score == -1]
+                        # remaining_j -= set(matched_j_ids)
+
+                        # 首先尝试用显式 -1 标记移除
                         matched_j_ids = [sid for score, sid, _ in results_j if score == -1]
+                        # 如果没有显式负样本，退化为把中性(0)也当作排斥（fallback），以免 remaining_j 无法收缩
+                        if not matched_j_ids:
+                            matched_j_ids = [sid for score, sid, _ in results_j if score == 0]
+                        print(f"    🔁 Matched J ids to remove ({len(matched_j_ids)}): {matched_j_ids}")
                         remaining_j -= set(matched_j_ids)
 
-                        if len(accepted_concepts) >= max_concepts or not remaining_j:
+                        if len(accepted_concepts) >= max_concepts and not remaining_j:
                             break
 
                 # ✅ 保存本次 label_i__label_j 的结果
