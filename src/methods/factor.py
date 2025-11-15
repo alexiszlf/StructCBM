@@ -84,6 +84,12 @@ class FactorMethod:
         
         self.labels = args.labels
 
+        # Recording Hyperparameter for checking
+        self.num_shot = args.samples_per_label
+        self.llm_type = args.llm_model
+        
+        self.postfix = "_" + "_".join([self.llm_type, "batch"+str(self.num_shot)])
+
         print("Initializing factor model")
         
 
@@ -119,7 +125,7 @@ class FactorMethod:
         print(f"✅ Initial Accuracy: {initial_acc:.4f}")
 
         initial_eval_results = copy.deepcopy(self.eval_results)
-        save_object(initial_eval_results, "eval_results_initial_iter", self.checkpoint_dir)
+        save_object(initial_eval_results, "eval_results_initial_iter" + self.postfix, self.checkpoint_dir)
         print(f"✅ Initial Evaluation results saved to: eval_results_initial_iter")
 
         # === 保存当前的 runtime / api 统计（Initial snapshot） ===
@@ -132,9 +138,9 @@ class FactorMethod:
                     initial_runtime_stats.setdefault(k, {"duration_sec": 0.0, "api_calls": 0})
 
             # 保存二进制 checkpoint（项目已有接口）
-            save_object(initial_runtime_stats, "runtime_api_stats_initial_iter", self.checkpoint_dir)
+            save_object(initial_runtime_stats, "runtime_api_stats_initial_iter" + self.postfix, self.checkpoint_dir)
             # 另外写入可读 JSON 方便查看
-            json_path = os.path.join(self.checkpoint_dir, "runtime_api_stats_initial_iter.json")
+            json_path = os.path.join(self.checkpoint_dir, f"runtime_api_stats_initial_iter{self.postfix}.json")
             with open(json_path, "w", encoding="utf-8") as jf:
                 json.dump(initial_runtime_stats, jf, ensure_ascii=False, indent=2)
             print(f"💾 Initial runtime & api stats saved to: {json_path}")
@@ -144,7 +150,7 @@ class FactorMethod:
   
 
         
-        cn_refined = load_object("structured_factors_cn_refined", self.checkpoint_dir)
+        cn_refined = load_object("structured_factors_cn_refined"+self.postfix, self.checkpoint_dir)
         if cn_refined and not getattr(args, 'force_refine', False):
             print("✅ Loading existing Cn refined factors...")
             self.structured_factors = cn_refined
@@ -213,7 +219,7 @@ class FactorMethod:
 
         print("\n🔄 === Cs Factor Refinement ===")
 
-        cs_refined = load_object("structured_factors_cs_refined", self.checkpoint_dir)
+        cs_refined = load_object("structured_factors_cs_refined" + self.postfix, self.checkpoint_dir)
         if cs_refined and not getattr(args, 'force_refine', False):
             print("✅ Loading existing Cs refined factors...")
             self.structured_factors = cs_refined
@@ -242,7 +248,7 @@ class FactorMethod:
                 save_dir_prefix="cs_factors_refined"
             )
             
-            save_object(self.structured_factors, "structured_factors_cs_refined", self.checkpoint_dir)
+            save_object(self.structured_factors, "structured_factors_cs_refined" + self.postfix, self.checkpoint_dir)
             print("✅ Cs iterative refinement completed!")
             
 
@@ -292,12 +298,12 @@ class FactorMethod:
         # print(f"Final:       {final_acc:.4f} ({final_improvement:+.4f})")
         # print(f"Total gain:  {total_improvement:+.4f}")
         
-        save_object(self.eval_results, "final_train_results", self.checkpoint_dir)
+        save_object(self.eval_results, "final_train_results" + self.postfix, self.checkpoint_dir)
 
         # 保存最终的 runtime / api 统计（覆盖或新增）
         try:
-            save_object(self.runtime_stats, "runtime_api_stats", self.checkpoint_dir)
-            json_path = os.path.join(self.checkpoint_dir, "runtime_api_stats.json")
+            save_object(self.runtime_stats, "runtime_api_stats" + self.postfix, self.checkpoint_dir)
+            json_path = os.path.join(self.checkpoint_dir, f"runtime_api_stats{self.postfix}.json")
             with open(json_path, "w", encoding="utf-8") as jf:
                 json.dump(self.runtime_stats, jf, ensure_ascii=False, indent=2)
             print(f"💾 Saved runtime & api stats to: {json_path}")
@@ -333,7 +339,7 @@ class FactorMethod:
         #     else:
         #         print("❌ No structured factors found!")
         #         return None, None
-        structured_factors = load_object("structured_factors_initial_iter", self.checkpoint_dir)
+        structured_factors = load_object("structured_factors_initial_iter" + self.postfix, self.checkpoint_dir)
         
         print("📋 Preparing training data...")
         
@@ -554,7 +560,7 @@ class FactorMethod:
         print("🔄 Starting iterative factor extraction and refinement...")
 
         # ================== Step 0: 检查是否有已保存的进度 ====================================
-        checkpoint_file = os.path.join(self.checkpoint_dir, "iterative_refinement_progress.json")
+        checkpoint_file = os.path.join(self.checkpoint_dir, f"iterative_refinement_progress{self.postfix}.json")
 
         if os.path.exists(checkpoint_file):
             print("📂 Found existing progress, attempting to resume...")
@@ -778,7 +784,7 @@ class FactorMethod:
         print(f"📊 Final misclassified samples: {len(final_misclassified)}")
 
         try:
-            save_object(current_structured_factors, "structured_factors_cn_refined", self.checkpoint_dir)
+            save_object(current_structured_factors, "structured_factors_cn_refined"+self.postfix, self.checkpoint_dir)
             print(f"💾 Final CN structured factors saved to: structured_factors_cn_refined")
             
             if os.path.exists(checkpoint_file):
@@ -809,7 +815,7 @@ class FactorMethod:
         print("🔄 Starting iterative CS factor extraction and refinement...")
         
         # Step 0: 检查断点续跑
-        checkpoint_file = os.path.join(self.checkpoint_dir, "iterative_cs_refinement_progress.json")
+        checkpoint_file = os.path.join(self.checkpoint_dir, f"iterative_cs_refinement_progress{self.postfix}.json")
         
         if os.path.exists(checkpoint_file):
             print("📂 Found existing CS progress, attempting to resume...")
@@ -884,7 +890,7 @@ class FactorMethod:
         )
         print(f"📊 Final misclassified samples: {len(final_misclassified)}")
         try:
-            save_object(current_structured_factors, "structured_factors_cs_refined", self.checkpoint_dir)
+            save_object(current_structured_factors, "structured_factors_cs_refined"+self.postfix, self.checkpoint_dir)
             print(f"💾 Final CN structured factors saved to: structured_factors_cs_refined")
             
             if os.path.exists(checkpoint_file):
@@ -1533,10 +1539,10 @@ class FactorMethod:
 
         # Step 2: 初筛因子
         print("\n=== Step 2: Initial Factors ===")
-        self.initial_factors = load_object("initial_factors", self.checkpoint_dir)
+        self.initial_factors = load_object("initial_factors" + self.postfix, self.checkpoint_dir)
         if not self.initial_factors:
             self.initial_factors = self.extract_initial_factors(data, self.labels)
-            save_object(self.initial_factors, "initial_factors", self.checkpoint_dir)
+            save_object(self.initial_factors, "initial_factors" + self.postfix, self.checkpoint_dir)
             print(f"✅ Initial factors extracted: {len(self.initial_factors)}")
         else:
             print(f"✅ Initial factors loaded: {len(self.initial_factors)}")
@@ -1594,8 +1600,10 @@ class FactorMethod:
         适合中小数据集，快速原型验证
         """
         print("⚡ Using direct factor building (fast mode)...")
+
         
-        structured_factors = load_object("structured_factors_initial_iter", self.checkpoint_dir)
+
+        structured_factors = load_object("structured_factors_initial_iter" + self.postfix, self.checkpoint_dir)
 
 
         if not structured_factors:
@@ -1605,7 +1613,7 @@ class FactorMethod:
             #每次输给llm的数量是 batch_k,
             structured_factors = self.build_structured_factors(args, data, self.labels, k=args.batch_k, n = args.n_sample, is_iter=is_iter, record_stages=True)
             
-            save_object(structured_factors, "structured_factors_initial_iter", self.checkpoint_dir)
+            save_object(structured_factors, "structured_factors_initial_iter" + self.postfix, self.checkpoint_dir)
 
             print(f"✅ Structured factors built: {len(structured_factors)} labels")
         else:
@@ -3682,7 +3690,7 @@ class FactorMethod:
         }
 
         if is_train:
-            save_object(self.eval_results, "eval_results", self.checkpoint_dir)
+            save_object(self.eval_results, "eval_results"+self.postfix, self.checkpoint_dir)
             return None
         else:
             return data
@@ -4438,7 +4446,7 @@ class FactorMethod:
         清理迭代进度文件，用于强制重新开始
         """
         if checkpoint_file is None:
-            checkpoint_file = os.path.join(self.checkpoint_dir, "iterative_refinement_progress.json")
+            checkpoint_file = os.path.join(self.checkpoint_dir, f"iterative_refinement_progress{self.postfix}.json")
         
         if os.path.exists(checkpoint_file):
             os.remove(checkpoint_file)
