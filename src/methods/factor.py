@@ -1714,11 +1714,11 @@ class FactorMethod:
             #     # 把 pairwise Cs 转成 per-label Cs
             if is_iter:
                 if record_stages:
-                    cn = self.record_stage("cn_generation", self.extract_all_cn_concepts_iteratively, train_df, label_names, n = args.n_sample, max_concepts=5, max_rounds=10, save_dir="cn_factors")
-                    raw_cs = self.record_stage("cs_generation", self.extract_all_cs_concepts_pairwise_iteratively, train_df, label_names, n= args.n_sample, max_concepts=5, max_rounds=10, save_dir="cs_factors")
+                    cn = self.record_stage("cn_generation", self.extract_all_cn_concepts_iteratively, train_df, label_names, n = args.n_sample, max_concepts=args.max_concpets, max_rounds=10, save_dir="cn_factors")
+                    raw_cs = self.record_stage("cs_generation", self.extract_all_cs_concepts_pairwise_iteratively, train_df, label_names, n= args.n_sample, max_concepts=args.max_concpets, max_rounds=10, save_dir="cs_factors")
                 else:
-                    cn = self.extract_all_cn_concepts_iteratively(train_df, label_names, n = args.n_sample, max_concepts=5, max_rounds=5)
-                    raw_cs = self.extract_all_cs_concepts_pairwise_iteratively(train_df, label_names, n= args.n_sample, max_concepts=5, max_rounds=10, save_dir="cs_factors")
+                    cn = self.extract_all_cn_concepts_iteratively(train_df, label_names, n = args.n_sample, max_concepts=args.max_concpets, max_rounds=5)
+                    raw_cs = self.extract_all_cs_concepts_pairwise_iteratively(train_df, label_names, n= args.n_sample, max_concepts=args.max_concpets, max_rounds=10, save_dir="cs_factors")
                                 
                 cs = defaultdict(list)
                 for pair_key, concept_list in raw_cs.items():
@@ -1818,7 +1818,7 @@ class FactorMethod:
                 round_count += 1
                 print(f"[Round {round_count}] Remaining samples: {len(remaining_samples)}")
 
-                if not remaining_samples:
+                if not remaining_samples and len(accepted_concepts) >= max_concepts:
                     break
 
                 # 🚨 修改：优先从 remaining_samples 选择，不足时从所有样本补充
@@ -2084,6 +2084,8 @@ class FactorMethod:
 
                     if not remaining_j:
                         break
+                    # if len(accepted_concepts) >= max_concepts:
+                    #     break
 
                     # 🚨 修改采样逻辑
                     if is_error and val_df is not None:
@@ -2211,7 +2213,7 @@ class FactorMethod:
                         print(f"    🔁 Matched J ids to remove ({len(matched_j_ids)}): {matched_j_ids}")
                         remaining_j -= set(matched_j_ids)
 
-                        if len(accepted_concepts) >= max_concepts and not remaining_j:
+                        if len(accepted_concepts) >= max_concepts or not remaining_j:
                             break
 
                 # ✅ 保存本次 label_i__label_j 的结果
