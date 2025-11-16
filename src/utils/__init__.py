@@ -12,5 +12,9 @@ def get_llm_base_url(args):
         return "https://api.deepseek.com"
     elif args.llm_model == "qwen":
         return "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    elif args.llm_model == "gemini":
+        return None
+    elif args.llm_model == "gpt":
+        return "https://aihubmix.com/v1"
     else:
         raise ValueError(f"Unsupported LLM model: {args.llm_model}")

@@ -40,8 +40,8 @@ from collections import defaultdict
 model_real_name = {
     "deepseek": "deepseek-chat",
     "qwen": "qwen-plus",
-    "gemini": "gemini-2.5-flash"
-    
+    "gemini": "gemini-2.5-flash",
+    "gpt": "gpt-4o"
 }
 
 class FactorMethod:
@@ -63,7 +63,7 @@ class FactorMethod:
 
         self.base_url = get_llm_base_url(args)
 
-        if "qwen" in self.model or "deepseek" in self.model:
+        if "qwen" in self.model or "deepseek" in self.model or "gpt" in self.model:
             self.client = OpenAI(api_key=self.api_key, base_url=self.base_url)
         elif "gemini" in self.model:
             self.client = genai.Client(api_key=self.api_key)
@@ -146,8 +146,6 @@ class FactorMethod:
             print(f"💾 Initial runtime & api stats saved to: {json_path}")
         except Exception as e:
             print(f"⚠️ Failed to save initial runtime stats: {e}")
-
-  
 
         
         cn_refined = load_object("structured_factors_cn_refined"+self.postfix, self.checkpoint_dir)
@@ -1631,7 +1629,7 @@ class FactorMethod:
         while retry_count < max_retries:
             try:
                 self.api_call_count += 1
-                if "qwen" in self.model or "deepseek" in self.model:    
+                if "qwen" in self.model or "deepseek" in self.model or "gpt" in self.model:    
                     response = self.client.chat.completions.create(
                         model=self.model,
                         messages=[
