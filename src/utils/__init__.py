@@ -12,7 +12,5 @@ def get_llm_base_url(args):
         return "https://api.deepseek.com"
     elif args.llm_model == "qwen":
         return "https://dashscope.aliyuncs.com/compatible-mode/v1"
-    elif args.llm_model == "gemini":
-        return None
     else:
         raise ValueError(f"Unsupported LLM model: {args.llm_model}")
